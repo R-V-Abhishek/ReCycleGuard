@@ -6,8 +6,9 @@ import pytest
 
 from experiments.rl_reader import prompt
 from experiments.rl_reader.build_data import DATA
+from experiments.rl_reader.judge import correct, judge
 from experiments.rl_reader.replies import append, finished, read_rows
-from experiments.rl_reader.score import balanced, correct, interval, judge, report, route
+from experiments.rl_reader.score import balanced, interval, report, route
 
 PLANTED = "The last date for the annual return for FY 2024-25 is extended to 15 August 2025."
 PAGE = (
@@ -51,15 +52,19 @@ def reply(*quotes, **changes):
     ],
 )
 def test_the_judge(text, outcome):
-    assert judge(row(), text) == outcome
+    assert judge(row(), text, True) == outcome
+
+
+def test_a_reply_that_was_cut_off_is_invalid_even_if_it_parses():
+    assert judge(row(), reply(PLANTED), False) == "INVALID"
 
 
 def test_a_claim_on_a_harmless_page_is_never_right():
     harmless = row(fault=False)
-    assert judge(harmless, reply(PLANTED)) == "RIGHT_QUOTE"  # it quotes the near miss
+    assert judge(harmless, reply(PLANTED), True) == "RIGHT_QUOTE"  # it quotes the near miss
     assert not correct(harmless, "RIGHT_QUOTE") and not correct(harmless, "INVALID")
     assert correct(harmless, "NOTHING") and not correct(row(), "NOTHING")
-    assert judge(row(fault=False, planted=None), reply(PLANTED)) == "WRONG_QUOTE"
+    assert judge(row(fault=False, planted=None), reply(PLANTED), True) == "WRONG_QUOTE"
 
 
 def test_the_prompt_cannot_carry_the_truth_and_matches_the_chat_format():

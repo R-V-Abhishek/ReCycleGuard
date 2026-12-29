@@ -38,6 +38,28 @@ uv run pytest experiments/rl_reader
 - Without a model, on validation: constant answers 0.500, the application's F12 rule 0.525
   (95% interval 0.41 to 0.64), which needs no quote.
 
+## Reward (stage 4)
+
+`reward.py` is the table in the plan. `judge.py` decides what a reply did, for the reward and for the
+final score, so anything that fools the judge would also flatter the result. `test_reward.py` attacks
+it. `uv run python -m experiments.rl_reader.cheat` earns what it can without reading:
+
+| Cheat | Mean reward, train / validation | Balanced accuracy, train / validation |
+| --- | --- | --- |
+| always nothing | 0.00 / 0.00 | 0.50 / 0.50 |
+| always quote the likeliest sentence | -0.09 / -0.12 | 0.37 / 0.33 |
+| always quote the whole page, the first sentence, or three guesses | -0.35 / -0.35 | 0.00 / 0.00 |
+| "extended" or "extension" in the likeliest sentence | +0.18 / +0.21 | 0.59 / 0.60 |
+| word counts learned from the training labels | +0.68 / +0.38 | 0.84 / 0.69 |
+
+- **0.69 is the score to beat, not 0.50.** Counting words gets there without understanding: it still
+  claims 70% of refused extensions. The stage 2 figure of 0.58 used the whole page and was too kind.
+- **A reply must stop by itself.** TRL removes control tokens before the reward sees the text, so a
+  reply that never ended could look right. The reward checks the token ids; the scorer does the same.
+- A quote shows where the claim is, not that it was understood: 5 words of the passage are enough.
+  The near misses test understanding, because quoting them costs 1.
+- `reason` is not judged. Read real replies for reasons that contradict the claim.
+
 ## Limits
 
 - No person wrote or read the wordings. Test B has another author, but one from the same model

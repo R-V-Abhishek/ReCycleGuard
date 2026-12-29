@@ -2,7 +2,8 @@
 
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
 Stage 1 (`queue-t4-reader.json`) is running on Kaggle. **Stage 2 done** (`experiments/rl_reader/`).
-Stage 3 is ready to run (`experiments/rl_reader/stage3_kaggle.ipynb`).
+Stage 3 is queued on Kaggle. **Stage 4 is built** (`reward.py`); its last check
+needs stage 3's replies.
 
 ## Question
 
@@ -128,6 +129,11 @@ Start with this, and change it only with a logged reason:
 - With half the pages faulty, always answering "nothing found" averages 0, so it does not pay.
 - **Check:** unit tests for every row. Then try to cheat it by hand (constant answers, the whole
   page as a quote, keyword matching). No cheat may beat the untrained 2B.
+- **Result:** no cheat that ignores the meaning earns more than 0. Counting words, learned from the
+  training labels, earns +0.38 and 0.69 balanced accuracy on validation. That is a new baseline: a
+  trained model that does not beat it has not shown that it reads. The comparison with the
+  untrained 2B waits for stage 3.
+- **Added:** a reply that does not stop by itself is invalid, in the reward and in the score.
 - **You learn:** reward design and reward hacking, before spending GPU time.
 
 ### 5. Smoke run

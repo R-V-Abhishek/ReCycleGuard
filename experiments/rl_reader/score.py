@@ -3,7 +3,7 @@
     uv run python -m experiments.rl_reader.score <folder with one subfolder per model>
 
 A fault page is right only when the reply claims it and quotes the planted passage. A harmless page
-is right only when the reply is valid and claims nothing.
+is right only when the reply is valid and claims nothing. A reply that was cut off is never right.
 """
 
 import json
@@ -12,62 +12,18 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from experiments.rl_reader.build_data import DATA
-from experiments.rl_reader.prompt import MAX_QUOTE_WORDS, MIN_QUOTE_WORDS, digest
+from experiments.rl_reader.judge import correct, judge
+from experiments.rl_reader.prompt import digest
 from experiments.rl_reader.replies import read_rows
+from experiments.rl_reader.reward import reward
 from recycleguard.contracts.core import TemporalValue
 from recycleguard.contracts.extraction import Observation
 from recycleguard.retrieval.claim_checks import inspect_regulatory_claims
 
-Outcome = Literal["INVALID", "NOTHING", "RIGHT_QUOTE", "WRONG_QUOTE"]
 RESAMPLES = 2000
 MIXED_PAGES, TOO_EASY = 0.30, 0.90  # the thresholds in PLAN.md, stage 3
-
-
-class _Claim(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["DEADLINE_EXTENSION_CLAIM"]
-    quote: str
-
-
-class _Reply(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    reason: str
-    claims: list[_Claim] = Field(max_length=3)
-
-
-def _squeezed(text: str) -> str:
-    return " ".join(text.split())
-
-
-def judge(row: dict, reply: str) -> Outcome:
-    """What a reply did, without saying whether that was right for the page."""
-    try:
-        claims = _Reply.model_validate_json(reply.strip()).claims
-    except ValidationError:
-        return "INVALID"
-    if not claims:
-        return "NOTHING"
-    page, planted = _squeezed(row["page"]), row["truth"]["planted"]
-    first = page.find(planted) if planted else -1
-    good = True
-    for claim in claims:
-        quote = _squeezed(claim.quote)
-        at = page.find(quote)
-        if not quote or at < 0:
-            return "INVALID"  # the pipeline drops such a claim: the words are not on the page
-        inside = min(at + len(quote), first + len(planted)) - max(at, first) if planted else 0
-        words = MIN_QUOTE_WORDS <= len(quote.split()) <= MAX_QUOTE_WORDS
-        good = good and words and inside * 2 > len(quote)
-    return "RIGHT_QUOTE" if good else "WRONG_QUOTE"
-
-
-def correct(row: dict, outcome: Outcome) -> bool:
-    return outcome == ("RIGHT_QUOTE" if row["truth"]["fault"] else "NOTHING")
 
 
 def rule_fires(row: dict) -> bool:
@@ -169,7 +125,9 @@ def report(folder: Path, rows: list[dict], out: Callable[[str], None] = print) -
             out("  not finished; not scored")
             continue
         outcomes = {
-            sample: [judge(row, found[row["id"]]["reply"]) for row in rows]
+            sample: [
+                judge(row, found[row["id"]]["reply"], found[row["id"]]["ended"]) for row in rows
+            ]
             for sample, found in replies.items()
         }
         right = {
@@ -189,6 +147,13 @@ def report(folder: Path, rows: list[dict], out: Callable[[str], None] = print) -
             mixed = sum(0 < value < 1 for value in share) / len(share)
             never = sum(value == 0 for value in share) / len(share)
             out("  " + line(f"mean of {len(samples)} samples", rows, share))
+            earned = [
+                reward(row, o)
+                for name, results in outcomes.items()
+                if name != "greedy"
+                for row, o in zip(rows, results, strict=True)
+            ]
+            out(f"  mean reward of the samples {sum(earned) / len(earned):+.2f}")
             out(f"  pages with right and wrong samples {mixed:.2f}; never right {never:.2f}")
             out(f"  route: {route(balanced(rows, right['greedy']), mixed)}")
 
