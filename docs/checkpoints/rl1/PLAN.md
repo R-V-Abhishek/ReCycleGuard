@@ -1,7 +1,7 @@
 # RL1: can reinforcement learning make a small model useful here?
 
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
-Stage 1 is queued in `queue-t4-reader.json` and has not run.
+Stage 1 (`queue-t4-reader.json`) is running on Kaggle. **Stage 2 done** (`experiments/rl_reader/`).
 
 ## Question
 
@@ -74,7 +74,7 @@ Each stage ends with a check. Do not start the next one until it passes.
 - **Check:** all trials scored, and the result logged whatever it is.
 - **Why:** it is the honest baseline. Stages 2 to 4 can proceed while it runs.
 
-### 2. Build the data
+### 2. Build the data (done)
 - Worlds come from the existing generator, with new producers and seeds. The planted sentence comes
   from a wording bank instead of the fixed string.
 - Half the pages have the fault. The rest are near misses (extension refused, only requested, for
@@ -82,14 +82,22 @@ Each stage ends with a check. Do not start the next one until it passes.
 
   | Split | Wordings (fault / harmless) | Pages | Written by |
   | --- | --- | --- | --- |
-  | Train | 60 / 60 | about 1,000 | Claude, checked by you |
-  | Validation | 20 / 20 | 200 | Claude, checked by you |
-  | Test A | 20 / 20 | 200 | Claude, checked by you |
-  | Test B | 20 / 20 | 200 | **You**, without reading the others |
+  | Train | 60 / 60 | 960 | Claude Opus 5.6 |
+  | Validation | 20 / 20 | 200 | Claude Opus 5.6 |
+  | Test A | 20 / 20 | 200 | Claude Opus 5.6 |
+  | Test B | 20 / 20 | 200 | Claude Opus 5.5, one isolated call and persona per wording |
 
 - Splits share no wording, producer or template. Nothing from `pilot-0.1` is used for training.
 - Test B matters most: it shows whether the model learned the idea or one author's style.
-- **Check:** no overlap between splits, every label read by a person, test files hashed and frozen.
+- **Changed on 2026-12-29:** Abhishek chose to do no manual writing or reading. Test B was to be
+  written, and every label read, by a person. Opus 5.5 writes it instead, and two other models judge
+  every label blind. Author and judges are all Claude models, so Test B is a weaker test of style
+  than planned, and the write-up must say so.
+- **Check:** no overlap between splits, every label confirmed by both judges, test files hashed and
+  frozen. **Met:** 240 of 240 labels; the page around the passage gives the label away no better than
+  chance (0.49 balanced accuracy on validation).
+- **First sign of difficulty (validation):** the F12 rule's condition fires on 36 of 100 fault pages
+  and 31 of 100 harmless ones. A word-count model trained on the training pages reaches 0.58.
 - **You learn:** leakage, hard negatives, and why the wording is the real sample size.
 
 ### 3. Baselines, before any training
@@ -168,7 +176,7 @@ Start with this, and change it only with a logged reason:
 | The untrained 9B does well once it can read the page (stage 1) | Good news. The question becomes whether a trained 2B can match it at lower cost |
 | F12 is too easy | Switch to F07 at stage 3, before training |
 | T4 is too slow or runs out of memory | Fewer replies per page, then 0.8B |
-| The model learns Claude's writing style | Test B is written by you |
+| The model learns one author's style | Test B has another author (Opus 5.5), though from the same model family |
 | Synthetic pages say little about real filings | State it; no real-world claim is made |
 
 ## Sources
