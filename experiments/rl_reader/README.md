@@ -25,6 +25,19 @@ uv run pytest experiments/rl_reader
   wording is kept only when both give the label it was written for; unclear ones were rewritten.
 - **Do not read `banks/test_b.json`** when changing training data, prompts or the reward.
 
+## Untrained models (stage 3)
+
+1. Run `stage3_kaggle.ipynb` on Kaggle (GPU T4 x2). It gets the pages without their truth
+   (`pages_validation.jsonl`) and writes `stage3/<model>/replies.jsonl`.
+2. Score on the laptop: `uv run python -m experiments.rl_reader.score <path to stage3>`.
+
+- Every model gets the same prompt (`prompt.py`): one greedy reply per page, and for the 0.8B and 2B
+  also 8 sampled ones, because GRPO learns only where some replies are right and others wrong.
+- A fault page counts only with a quote from the planted passage. Intervals resample wordings.
+- The 0.8B and 2B run in float32 with transformers; the 9B is the pipeline's Q8 file in llama-server.
+- Without a model, on validation: constant answers 0.500, the application's F12 rule 0.525
+  (95% interval 0.41 to 0.64), which needs no quote.
+
 ## Limits
 
 - No person wrote or read the wordings. Test B has another author, but one from the same model

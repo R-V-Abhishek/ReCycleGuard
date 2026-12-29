@@ -2,6 +2,7 @@
 
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
 Stage 1 (`queue-t4-reader.json`) is running on Kaggle. **Stage 2 done** (`experiments/rl_reader/`).
+Stage 3 is ready to run (`experiments/rl_reader/stage3_kaggle.ipynb`).
 
 ## Question
 
