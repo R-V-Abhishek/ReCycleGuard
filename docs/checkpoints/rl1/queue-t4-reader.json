@@ -1,0 +1,36 @@
+{
+  "queue_version": "mg2-queue",
+  "model_root": "/models/provenance/qwen3.5-9b-q8_0",
+  "slots": 3,
+  "name": "rl1-t4-reader",
+  "jobs": [
+    {
+      "id": "ablated-lookup",
+      "protocol": "docs/checkpoints/mg2/protocols/ablated-lookup.json",
+      "prompts": [
+        "mg2_agents_v1"
+      ]
+    },
+    {
+      "id": "ablated-classifier",
+      "protocol": "docs/checkpoints/mg2/protocols/ablated-classifier.json",
+      "prompts": [
+        "mg2_agents_v1"
+      ]
+    },
+    {
+      "id": "rules-on-lookup",
+      "protocol": "docs/checkpoints/mg2/protocols/rules-on-lookup.json",
+      "prompts": [
+        "mg2_agents_v1"
+      ]
+    },
+    {
+      "id": "rules-on-classifier",
+      "protocol": "docs/checkpoints/mg2/protocols/rules-on-classifier.json",
+      "prompts": [
+        "mg2_agents_v1"
+      ]
+    }
+  ]
+}
