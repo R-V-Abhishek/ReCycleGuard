@@ -379,3 +379,41 @@ families off), **held-out** (24 sealed dossiers, never opened).
   seven weeks apart on the same kind of machine, and tuning-16 was used to develop these arms.
 - **Next.** RL1 stage 3 asks the same 9B about one F12 page at a time, which removes the choice of
   page. In the pipeline, a reader should be given every PDF page instead of choosing.
+
+### 19. RL1 stage 3: untrained models on one F12 page at a time (T4)
+- **Question.** How well do untrained Qwen3.5 0.8B, 2B and 9B judge a single page, and does the 2B
+  give both right and wrong replies often enough for GRPO (at least 30% of pages)?
+- **Run.** Kaggle, Tesla T4, revision `36fa039`, finished on 2026-12-30. 0.8B and 2B: transformers
+  5.27.1, torch 2.11.0, float32, one greedy reply and 8 at temperature 1 per page. 9B: the
+  pipeline's Q8 file in llama-server, greedy only. One prompt for all (sha256 `2f37063d`). 3,800 of
+  3,800 replies. The page data rebuilt to the same bytes on Linux. Replies:
+  `docs/checkpoints/rl1/runs/stage3/`; scored on the laptop.
+- **Data.** RL1 validation, 200 pages, 40 planted wordings. Test A and B not opened.
+- **Result.** A fault counts only with a quote from the planted passage. Intervals resample wordings.
+
+  | | Balanced accuracy (95% CI) | Faults found | False claims on harmless pages |
+  | --- | --- | --- | --- |
+  | F12 rule (no quote needed) | 0.525 (0.41 to 0.64) | 0.36 | 0.31 |
+  | Word counts learned from training labels | 0.690 (0.55 to 0.82) | 0.60 | not measured |
+  | 0.8B, greedy | 0.550 (0.44 to 0.67) | 0.54 | 0.34 |
+  | 2B, greedy | 0.815 (0.72 to 0.90) | 0.85 | 0.22 |
+  | 2B, mean of 8 samples | 0.612 (0.57 to 0.66) | 0.52 | 0.19 |
+  | 9B, greedy | **0.955** (0.89 to 1.00) | 0.91 | **0.00** |
+
+  9B against 2B: +0.14 (+0.05 to +0.23). 2B against word counts: +0.13 (0.00 to +0.25).
+- **How the 2B fails.** Greedy replies are always valid, so its errors are reading errors: it claims
+  65% of refused and 35% of requested extensions, sometimes while its own reason says there is none.
+  Of the sampled replies 12% are invalid, mostly badly formed claims.
+- **How the 9B fails.** 9 pages, two fault wordings. Its reasons treat hearsay or a pending circular
+  as "not confirmed", though the prompt says hearsay counts.
+- **Route.** By the plan, continue to GRPO: 88% of pages have both right and wrong samples (81%
+  counting valid replies only), and greedy is below the 90% limit.
+- **Stage 4's last check.** Mean reward of the untrained 2B: +0.63 greedy, +0.23 sampled. Cheats that
+  ignore the meaning earn at most 0. Word counts learned from the labels earn +0.38: below greedy
+  but above the sampled replies, so the check is met for greedy only.
+- **Warning for GRPO.** Greedy is 20 points above the samples. Training can raise the sampled reward
+  just by making the model less random. Progress must be judged on greedy accuracy.
+- **What this means.** With entry 18: the 9B can judge an F12 page; in the pipeline it did not open it.
+  Giving it every PDF page may fix F12 with no training. That has not been tested in the pipeline.
+- **Not shown.** One fault type, 20 fault wordings by one author from a related model family. The 9B
+  differs from the others in engine and precision as well as size.

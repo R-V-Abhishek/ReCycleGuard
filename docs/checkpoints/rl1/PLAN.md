@@ -2,8 +2,8 @@
 
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
 **Stage 1 done** (log entry 18). **Stage 2 done** (`experiments/rl_reader/`).
-Stage 3 is queued on Kaggle. **Stage 4 is built** (`reward.py`); its last check
-needs stage 3's replies.
+**Stage 3 done** (log entry 19). **Stage 4 done** (`reward.py`). Stage 5 is on hold: Abhishek decides
+the next step.
 
 ## Question
 
@@ -105,7 +105,7 @@ Each stage ends with a check. Do not start the next one until it passes.
   and 31 of 100 harmless ones. A word-count model trained on the training pages reaches 0.58.
 - **You learn:** leakage, hard negatives, and why the wording is the real sample size.
 
-### 3. Baselines, before any training
+### 3. Baselines, before any training (done)
 - Always "nothing found", always "found", the current F12 rule, and untrained 0.8B, 2B and 9B.
 - For 2B, also sample 8 replies per validation page. GRPO learns only where some replies are right
   and others wrong.
@@ -117,7 +117,12 @@ Each stage ends with a check. Do not start the next one until it passes.
   | Almost always wrong | Warm up with a little supervised training first |
   | Above 90% balanced accuracy | F12 is too easy. Move to F07 (paid, but credit not transferred) |
 
-### 4. Reward function
+- **Result (validation, greedy):** 0.8B 0.550, 2B 0.815, 9B 0.955 with no false claim. 88% of pages
+  have both right and wrong 2B samples, so the route is GRPO. The bar for a trained 2B is now the
+  untrained 9B. Judge on greedy replies: the samples score only 0.612, so less randomness alone
+  would raise the reward.
+
+### 4. Reward function (done)
 Start with this, and change it only with a logged reason:
 
 | Page | Reply | Reward |
@@ -134,8 +139,8 @@ Start with this, and change it only with a logged reason:
   page as a quote, keyword matching). No cheat may beat the untrained 2B.
 - **Result:** no cheat that ignores the meaning earns more than 0. Counting words, learned from the
   training labels, earns +0.38 and 0.69 balanced accuracy on validation. That is a new baseline: a
-  trained model that does not beat it has not shown that it reads. The comparison with the
-  untrained 2B waits for stage 3.
+  trained model that does not beat it has not shown that it reads. The untrained 2B earns +0.63
+  greedy and +0.23 sampled, so word counts beat its samples but not its greedy replies.
 - **Added:** a reply that does not stop by itself is invalid, in the reward and in the score.
 - **You learn:** reward design and reward hacking, before spending GPU time.
 
