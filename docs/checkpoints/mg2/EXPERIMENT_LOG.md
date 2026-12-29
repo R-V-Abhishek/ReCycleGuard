@@ -311,3 +311,37 @@ families off), **held-out** (24 sealed dossiers, never opened).
   rule of three) cannot be excluded.
 - **Decision.** This closes the experiment; nothing is tuned after it. The report states the
   held-out result as measured, with the ceiling effect as a limitation.
+
+### 17. Correction to entries 12 to 15: the Retriever was never offered a PDF page (no new run)
+- **Found by.** Checking, before planning RL1 (`docs/checkpoints/rl1/PLAN.md`), which planted texts
+  the Retriever could reach in the 24 development dossiers with the real extractors.
+- **Defects.**
+  1. `text_units` read `raw_fields`. The PDF extractor stores page text in `parsed_fields["text"]`.
+     0 of 158 PDF pages were offered as passages, and 4 of 22 planted texts (F16, in a ledger or
+     portal remark) could be reached. No F07, F11, F12 or F14 text could be.
+  2. A passage was cut at 1,200 characters. With defect 1 fixed alone, 9 of 22 texts are shown whole:
+     every memo plant starts after character 1,750.
+  3. `_outcome` cut every tool result at 6,000 characters of JSON. Full pages exceed it (three-page
+     reads reach 6,526 and the longest list 6,232), and the quote check would still have counted
+     the cut text as shown. The old views stayed below 3,300, so this did not affect entries 12 to 15.
+  4. A quote had to match the page character for character, line ends included. A correct quote that
+     crossed a printed line end would have been dropped.
+- **Why the tests passed.** Their fixture put prose directly in `raw_fields`, which the PDF extractor
+  never does.
+- **Changed.** PDF pages are read from `parsed_fields["text"]`. The cut is 5,000 characters (the
+  longest development page has 2,814) and the passage tools have their own 18,000-character limit.
+  Line ends count as spaces in the quote check. The list names each passage's file and page, because
+  every page opens with the same letterhead. Prompts v1 to v3 are unchanged, so they do not mention
+  the new `document` field.
+- **Checked.** 22 of 22 planted texts reachable and 158 of 158 pages offered. In two invoices the
+  printed layout puts words of the totals column inside the planted sentence, so there only part of
+  the sentence can be quoted. New tests use the real extractors and the real service, and each
+  defect put back on its own makes one fail. No model was run.
+- **What this changes.** Entries 12 to 14 stand as measurements of the system as it was, but for the
+  arms that use the Retriever (M1, M2) they do not measure how well the model reads a dossier. The
+  reading in entry 15, that prompting this model further is unlikely to help, was not properly
+  tested and is withdrawn. The false positives in those arms are still unexplained.
+- **Not affected.** v7, the Classifier alone (M2-nr) and the controls, including the held-out result
+  in entry 16: none of them uses the Retriever.
+- **Next.** Rerun M1 and M2 with prompt v1 in both arenas (`docs/checkpoints/rl1/queue-t4-reader.json`,
+  224 trials, tuning-16). Its result will be entry 18, whatever it is.

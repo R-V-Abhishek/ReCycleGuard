@@ -124,9 +124,10 @@ def ok(view=None):
 def test_only_prose_is_a_passage_and_the_list_shows_first_words_not_the_text():
     units = text_units(OBSERVATIONS)
     assert [ref for ref, _ in units] == ["obs:b", "obs:c"]
-    listing = list_view(dict(units))
+    listing = list_view(dict(units), {"obs:b": "memo.csv"})
     assert listing["count"] == 2 and listing["not_listed"] == 0
     assert listing["passages"][0]["first_words"] == MEMO[:HEAD_CHARS]
+    assert [item["document"] for item in listing["passages"]] == ["memo.csv", None]
     assert MEMO not in json.dumps(listing) or len(MEMO) <= HEAD_CHARS
 
 

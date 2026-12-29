@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from recycleguard.agents.models import AgentRecord
+from recycleguard.agents.passages import MAX_UNIT_CHARS
 from recycleguard.application import command_context
 from recycleguard.investigation import evaluation_budgets
 from recycleguard.local_model import LocalModelConfig, LocalModelPort, PromptText
@@ -19,7 +20,7 @@ PROMPT = Path(__file__).parents[2] / "docs/checkpoints/mg2/prompts/mg2_agents_v1
 STOPPED = {"AWAITING_REVIEW", "FAILED", "BLOCKED_INPUT", "BLOCKED_OUTPUT"}
 
 
-def run(native, monkeypatch, respond, *, agents="RETRIEVER_CLASSIFIER"):
+def run(native, monkeypatch, respond, *, agents="RETRIEVER_CLASSIFIER", **limits):
     """``respond(payload)`` supplies the fixture reply for each exact model request."""
     service, context, capability, request, config, backend = native
     text = PromptText.model_validate_json(PROMPT.read_bytes())
@@ -30,6 +31,7 @@ def run(native, monkeypatch, respond, *, agents="RETRIEVER_CLASSIFIER"):
             "prompt_version": text.prompt_version,
             "prompt_template_id": f"prompt:u01_qwen_{text.prompt_version}",
         }
+        | limits
     )
     request = request.model_copy(
         update={
@@ -222,3 +224,74 @@ def test_the_classifier_may_run_a_compute_tool_and_sees_its_result(native, monke
     assert seen[1]["tool_results"][0]["tool"] == "compute_reconciliation"
     assert seen[1]["tool_results"][0]["refused"] is None and seen[1]["calls_left"] == 2
     assert records[0].classifier_calls == 2 and state.status == "AWAITING_REVIEW"
+
+
+def shown_passages(last):
+    """The passages exactly as the model receives them; a view cut at its bound has no dict."""
+    decision = last["result"]["concise_decision"]
+    assert not decision["evidence_truncated"]
+    return decision["evidence_data"]["passages"]
+
+
+def test_a_pdf_page_of_the_dossier_is_listed_by_name_and_read_in_full(native, monkeypatch):
+    """No stand-in observation: intake extracted this page from the case's own invoice."""
+    read = []
+
+    def replies(payload):
+        if payload["phase"] == "CLASSIFY":
+            return propose_nothing(payload)
+        call = {"grade": "NO_RESULT_YET", "reason": "next", "action": "CALL"}
+        last = payload["last_result"]
+        if last is None:
+            return call | {"tool": "list_passages"}
+        passages = shown_passages(last)
+        if last["tool"] == "list_passages":
+            page = next(p for p in passages if p["document"] == "doc_invoice_payment.pdf, page 1")
+            return call | {"tool": "read_passages", "observation_ids": [page["observation_id"]]}
+        read.extend(passages)
+        return {"grade": "SUFFICIENT", "reason": "read", "action": "FINISH"}
+
+    _, state, _, records, _, _ = run(native, monkeypatch, replies)
+    assert state.status == "AWAITING_REVIEW" and records[0].coverage.units_read == 1
+    assert len(read) == 1 and "INVOICE" in read[0]["text"] and not read[0]["truncated"]
+
+
+def test_three_passages_of_the_longest_length_reach_the_model_whole(native, monkeypatch):
+    """Nothing between the tool and the prompt may cut text the quote check counts as shown."""
+    from recycleguard.investigation import InvestigationService
+    from tests.unit.test_agents import observation
+
+    end = "the very last words"
+    text = "one printed line of about fifty characters, then\n" * 200
+    text = text[: MAX_UNIT_CHARS - len(end)] + end
+    refs = ["obs:long1", "obs:long2", "obs:long3"]
+    original = InvestigationService._observations
+    monkeypatch.setattr(
+        InvestigationService,
+        "_observations",
+        lambda self, spec: [*original(self, spec), *(observation(r, note=text) for r in refs)],
+    )
+    read = []
+
+    def replies(payload):
+        if payload["phase"] == "CLASSIFY":
+            return propose_nothing(payload)
+        if payload["last_result"] is None:
+            return {
+                "grade": "NO_RESULT_YET",
+                "reason": "read",
+                "action": "CALL",
+                "tool": "read_passages",
+                "observation_ids": refs,
+            }
+        read.extend(shown_passages(payload["last_result"]))
+        return {"grade": "SUFFICIENT", "reason": "read", "action": "FINISH"}
+
+    limits = {  # the deployed limits; the shared fixture's are smaller
+        name: LocalModelConfig.model_fields[name].default
+        for name in ("max_output_tokens", "max_total_tokens")
+    }
+    _, state, _, records, _, _ = run(native, monkeypatch, replies, **limits)
+    assert [passage["text"] for passage in read] == [text] * 3
+    # The port refuses a prompt over the call bound; that would stop the Retriever early.
+    assert records[0].coverage.stopped_because is None and state.status == "AWAITING_REVIEW"

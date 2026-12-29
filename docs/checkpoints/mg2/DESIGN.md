@@ -108,5 +108,5 @@ not treated as a failure.
 - n=16 with one or two cases per family: no per-family intervals.
 - The deterministic checks were built from tuning-16 failures, so the engine's own generalization is
   measured only on the sealed held-out set, once, at the end.
-- A 9B model picks passages from their first 100 characters. If that is not enough, coverage will
+- A 9B model picks passages from their file name, page and first 100 characters. If that is not enough, coverage will
   show unread passages and a lower recall; that is a finding, not a bug to hide.
