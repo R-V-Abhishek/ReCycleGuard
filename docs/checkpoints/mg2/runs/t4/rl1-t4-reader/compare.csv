@@ -1,0 +1,11 @@
+prompt,variant,scheduled,scored,successes,success_rate,ci95_low,ci95_high,true_positives,false_positives,false_negatives,micro_f1,proposals_made,proposals_accepted,findings_from_model,proposals_rejected,logical_calls,schema_valid_rate,rejected_actions,mean_model_calls,mean_wall_seconds,p95_wall_seconds,failure_classes
+ablated-lookup:mg2_agents_v1,RETRIEVER_LOOKUP,32,32,1,0.0312,0.0000,0.0938,4,24,38,0.1143,28,28,28,,115,0.9478,0,4.0938,119.8326,181.9260,model-reasoning:15;model-schema:14;retrieval/applicability:2
+ablated-lookup:mg2_agents_v1,SC,16,16,0,0.0000,0.0000,0.0000,0,0,21,NA,0,0,0,,32,1.0000,0,2.0000,40.7301,44.5800,model-reasoning:13;retrieval/applicability:3
+ablated-classifier:mg2_agents_v1,RETRIEVER_CLASSIFIER,32,32,3,0.0938,0.0000,0.1875,9,14,33,0.2769,44,23,23,INVALID_ABSTENTION:3;NO_VERIFIED_CLAIM:16;UNKNOWN_EVIDENCE_REF:2,151,0.9536,0,5.4375,136.0690,205.1830,model-reasoning:10;model-schema:19
+ablated-classifier:mg2_agents_v1,SC,16,16,0,0.0000,0.0000,0.0000,0,0,21,NA,0,0,0,,32,1.0000,0,2.0000,36.0884,45.7980,model-reasoning:13;retrieval/applicability:3
+rules-on-lookup:mg2_agents_v1,RETRIEVER_LOOKUP,32,32,23,0.7188,0.5625,0.8438,41,9,1,0.8913,17,9,9,CONTRADICTED_BY_CALCULATION:8,116,0.9310,0,4.1250,110.8390,152.6270,model-reasoning:6;model-schema:3
+rules-on-lookup:mg2_agents_v1,SC,16,16,16,1.0000,1.0000,1.0000,21,0,0,1.0000,0,0,0,,32,1.0000,0,2.0000,38.7717,46.1090,
+rules-on-lookup:mg2_agents_v1,V0,16,16,16,1.0000,1.0000,1.0000,21,0,0,1.0000,0,0,0,,16,1.0000,0,1.0000,37.7867,42.6320,
+rules-on-classifier:mg2_agents_v1,RETRIEVER_CLASSIFIER,32,32,24,0.7500,0.5938,0.8750,41,10,1,0.8817,30,10,10,CONTRADICTED_BY_CALCULATION:4;INVALID_ABSTENTION:1;NO_VERIFIED_CLAIM:14;UNKNOWN_EVIDENCE_REF:1,145,0.9379,0,5.1250,88.7343,114.1880,model-reasoning:5;model-schema:3
+rules-on-classifier:mg2_agents_v1,SC,16,16,16,1.0000,1.0000,1.0000,21,0,0,1.0000,0,0,0,,32,1.0000,0,2.0000,26.8253,27.8670,
+rules-on-classifier:mg2_agents_v1,V0,16,16,16,1.0000,1.0000,1.0000,21,0,0,1.0000,0,0,0,,16,1.0000,0,1.0000,26.0991,27.1630,

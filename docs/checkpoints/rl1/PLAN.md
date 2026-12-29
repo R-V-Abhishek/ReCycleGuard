@@ -1,7 +1,7 @@
 # RL1: can reinforcement learning make a small model useful here?
 
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
-Stage 1 (`queue-t4-reader.json`) is running on Kaggle. **Stage 2 done** (`experiments/rl_reader/`).
+**Stage 1 done** (log entry 18). **Stage 2 done** (`experiments/rl_reader/`).
 Stage 3 is queued on Kaggle. **Stage 4 is built** (`reward.py`); its last check
 needs stage 3's replies.
 
@@ -70,11 +70,14 @@ Each stage ends with a check. Do not start the next one until it passes.
 - **Check:** 22 of 22 planted texts reachable; full test suite passes. **Both met.**
 - **You learn:** why a fixture that copies an assumption cannot test it.
 
-### 1. Rerun the untrained 9B
+### 1. Rerun the untrained 9B (done)
 - M1 and M2 with prompt v1, ablated and rules on. This has the same number of trials as
   `mg2-t4-core` (224), which took about 2 h 05 min on a T4. Longer passages may slow it down.
 - **Check:** all trials scored, and the result logged whatever it is.
 - **Why:** it is the honest baseline. Stages 2 to 4 can proceed while it runs.
+- **Result:** with the rules on, M2 went from 10 to 24 of 32 cases and from 38 to 10 false positives;
+  M1 is similar. Neither passes the gate. F12 was missed because the model opens about 3 of 26
+  passages and never opened that page. This supports reading every page in stage 8.
 
 ### 2. Build the data (done)
 - Worlds come from the existing generator, with new producers and seeds. The planted sentence comes

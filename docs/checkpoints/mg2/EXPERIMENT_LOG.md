@@ -345,3 +345,37 @@ families off), **held-out** (24 sealed dossiers, never opened).
   in entry 16: none of them uses the Retriever.
 - **Next.** Rerun M1 and M2 with prompt v1 in both arenas (`docs/checkpoints/rl1/queue-t4-reader.json`,
   224 trials, tuning-16). Its result will be entry 18, whatever it is.
+
+### 18. M1 and M2 once PDF pages can be read: `rl1-t4-reader` (T4, cooperative isolation, s3)
+- **Hypothesis.** As entry 17: the false positives and misses of the Retriever arms came at least
+  partly from never seeing a PDF page. Same model, prompt (`mg2_agents_v1`), cases and repeats as
+  entries 12 to 14; the change is the four reader fixes of entry 17, together.
+- **Run.** Kaggle, Tesla T4 (driver 580.178.04), revision `36fa039`, llama-server build 12033, 3
+  slots, 11,525 of 15,360 MiB used after the probe. Started fresh. 224 of 224 trials `SUCCESS` on
+  the first attempt, ledger lines from 12:03 to 14:19 UTC on 2026-12-29. Scored on the laptop;
+  machine records in `runs/t4/rl1-t4-reader/machine-kaggle-4/`.
+- **Data.** ablated and rules on (tuning-16), 2 repeats per arm, SC and V0 controls per session.
+- **Result.** Controls as before: SC 0 of 16 ablated, SC and V0 16 of 16 with the rules on, no false
+  positive. "Before" is the same arm in entries 12 to 14. Intervals resample the 16 cases.
+
+  | Arm | Cases, before → now | True positives | False positives | Change in false positives per trial (95% CI) |
+  | --- | --- | --- | --- | --- |
+  | M1 v1, ablated | 1 → 1 of 32 | 6 → 4 | 36 → 24 | -0.38 (-0.84 to +0.03) |
+  | M2 v1, ablated | 0 → 3 of 32 | 1 → 9 | 41 → 14 | -0.84 (-1.31 to -0.44) |
+  | M1 v1, rules on | 9 → 23 of 32 | 41 → 41 | 37 → 9 | -0.88 (-1.22 to -0.56) |
+  | M2 v1, rules on | 10 → 24 of 32 | 41 → 41 | 38 → 10 | -0.88 (-1.22 to -0.56) |
+
+  Most of the drop is F05 and F14. Ablated, F07 is now the most common false positive (M1 9, M2 6),
+  and M2 found F05 2, F14 2 and F04, F09, F10, F11 and F16 once each. With the rules on, repeats
+  disagreed on 7 (M1) and 6 (M2) of 16 cases.
+- **Decision.** Still not selected. The gate is 32 of 32 with no false positive, and with the rules on
+  both arms add only errors: their true positives are the rules' own. Withdrawing the reading of
+  entry 15 was right: the bug had made this model look much worse than it is.
+- **Why F12 is still missed.** 0 of 2 in each ablated arm, which is one case. Its two pages that
+  mention the extension were offered, but none of the 4 trials opened them. Over the 64 ablated
+  trials the Retriever was offered 26 passages on average and opened 3; 8 trials opened none.
+  So this run does not show whether the model can judge an F12 page, only that it rarely looks.
+- **Not shown.** The four fixes ran together, so their separate effects are not known. The runs are
+  seven weeks apart on the same kind of machine, and tuning-16 was used to develop these arms.
+- **Next.** RL1 stage 3 asks the same 9B about one F12 page at a time, which removes the choice of
+  page. In the pipeline, a reader should be given every PDF page instead of choosing.
