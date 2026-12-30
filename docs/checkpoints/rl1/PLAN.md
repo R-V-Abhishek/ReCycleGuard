@@ -3,8 +3,9 @@
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
 **Stage 1 done** (log entry 18). **Stage 2 done** (`experiments/rl_reader/`).
 **Stage 3 done** (log entry 19). **Stage 4 done** (`reward.py`). On 2026-12-30 Abhishek chose to do
-both: first let the 9B read every page (**part 1**), then GRPO on the 2B (**stages 5 to 9**). Part 1
-and stage 5 are built and share one Kaggle run. Stages 6 and 7 wait for its results and his decision.
+both: first let the 9B read every page (**part 1**), then GRPO on the 2B (**stages 5 to 9**). **Part 1
+done: pass mark met** (log entry 20). **Stage 5 done** (log entry 21). Stages 6 and 7 wait for
+Abhishek's decision.
 
 ## Question
 
@@ -145,7 +146,7 @@ Start with this, and change it only with a logged reason:
 - **Added:** a reply that does not stop by itself is invalid, in the reward and in the score.
 - **You learn:** reward design and reward hacking, before spending GPU time.
 
-### Part 1. The 9B reads every page, in the pipeline
+### Part 1. The 9B reads every page, in the pipeline (done)
 - **Question:** does the pipeline find F12 once the model no longer chooses what to open?
 - **Change:** a new variant, `PAGE_READER`. Code gives the model every PDF page in turn, one call
   each, with the exact stage 3 prompt; a test compares the two. The quote check, the fixed lookup and
@@ -161,6 +162,8 @@ Start with this, and change it only with a logged reason:
   new language.
 - **Found while building it:** the pipeline writes the period as "2024-2025" and every RL1 page says
   "2024-25". The page reader now uses the short form, so the model gets the question it was scored on.
+- **Result: met.** 19 of 20 faults, 0 of 30 harmless dossiers, no false finding on the tuning cases.
+  The Retriever found 2 and the F12 rule 8. With the rules on, the rule's own 7 false flags remain.
 
 ### 5a. GRPO by hand (done)
 - One update worked out by hand on a tiny random Qwen3.5, next to TRL's (`grpo_by_hand.py`).
@@ -169,7 +172,7 @@ Start with this, and change it only with a logged reason:
 - **You learn:** a reply is pushed up only for beating its own group's average, and a group whose
   replies all earn the same teaches nothing.
 
-### 5b. Smoke run
+### 5b. Smoke run (done)
 - 0.8B, 20 steps, then 2B, 20 steps, on a T4, in fp16 and in float32 (`smoke.py`).
 - Also: whether a padded batch gives the same replies as one page at a time; how long 8, 16 and 32
   replies take; and whether the optional fast kernels work on a T4. Without them transformers falls
@@ -178,6 +181,11 @@ Start with this, and change it only with a logged reason:
   measured. That number sets the budget for stage 7. The restart is tested by killing a run.
 - **Known risk:** the T4 does not support bf16, and fp16 can produce NaN values. Unsloth advises
   against 4-bit training for Qwen3.5. If fp16 fails, try 0.8B in full precision, then other compute.
+- **Result:** the 2B trains in fp16 at 79 s per step and 9.7 GiB, and resumes after a kill. In float32
+  it does not fit. **"No NaN" was not met as written:** fp16 loses about 4 early updates to loss
+  scaling, then runs normally. 300 steps take about 6.6 hours; two GPUs cost the quota of one.
+- **Found:** the 0.8B learned to answer "nothing found" everywhere within 20 steps, where every reply
+  earns the same and learning stops. The 2B may drift the same way.
 
 ### 6. Supervised baseline
 - Train the same 2B on the same pages with the correct answers (SFT). The answers are the 9B's own
@@ -191,6 +199,8 @@ Start with this, and change it only with a logged reason:
   Face exercise says 150 to 200 steps may pass before improvement; Unsloth says at least 300.
 - Watch reward, share of pages with no reward variation, reply length, false claims on harmless
   pages, and **20 real replies at every checkpoint**. A rising reward with worse replies is hacking.
+- **Proposed after stage 5:** stop a run early when the faults found on validation (greedy, untrained
+  0.85) fall below 0.60 at a checkpoint. That is the slide to "nothing found".
 - Greedy accuracy decides, not the reward. If it has not improved by step 300, change one thing and
   try once more; after that, report that it did not work.
 - Change one thing per run. Choose on validation only. Repeat the chosen setup with 3 seeds.

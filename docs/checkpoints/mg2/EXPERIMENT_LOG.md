@@ -417,3 +417,80 @@ families off), **held-out** (24 sealed dossiers, never opened).
   Giving it every PDF page may fix F12 with no training. That has not been tested in the pipeline.
 - **Not shown.** One fault type, 20 fault wordings by one author from a related model family. The 9B
   differs from the others in engine and precision as well as size.
+
+### 20. RL1 part 1: the 9B reads every PDF page, in the pipeline: `rl1-t4-pages` (T4, cooperative isolation, s3)
+- **Question.** Does the pipeline find F12 once code, not the model, chooses the pages (entry 18)?
+- **Change.** New variant `PAGE_READER`: every PDF page in its own call, with the stage 3 prompt, then
+  the existing quote check, fixed lookup and finding gate. Same 9B, Q8.
+- **Run.** Kaggle, Tesla T4, revision `7e6be8d`, 2026-12-30. 214 of 214 trials, no restart. The 50
+  new dossiers rebuilt to the same digests on Linux. Records: `docs/checkpoints/rl1/runs/stage5/pipeline/`;
+  scored on the laptop. Pass mark fixed before the run (`PLAN.md`, part 1).
+- **Result on the 50 new dossiers.** A fault counts only if the finding cites the page with the
+  planted passage. Wilson 95% intervals.
+
+  | | Faults found (of 20) | Harmless dossiers flagged (of 30) |
+  | --- | --- | --- |
+  | F12 rule alone | 8 | 7 |
+  | Retriever and lookup (M1) | 2 (0.03 to 0.30) | 3 |
+  | Page reader | **19** (0.76 to 0.99) | **0** (0 to 0.11) |
+  | Page reader with the rules on | 19 | 7 |
+
+- **Result on tuning-16, two repeats.** Rules off: the one F12 found in both repeats, no false finding
+  of any family. Rules on: 32 of 32 trials correct with no false positive, but the reader proposed
+  nothing there that the rules had not already found. The same arm of M1 scored 23 of 32 in entry 18.
+- **Decision.** Pass mark met: 19 of 20 (needed 17), 0 of 30 (allowed 1), no false F12 on tuning-16.
+- **Why it works.** The reader read every page of every dossier. The Retriever opened the page that
+  mattered in 4 of 20 fault dossiers. The same model and the same finding gate were used.
+- **The one miss** is a wording the 9B also missed in stage 3: "The circular is expected any day."
+- **All 7 false flags with the rules on come from the F12 rule**, on near misses. The reader cannot
+  take back a rule's finding. For F12, the reader alone is better than the rule or the two together.
+- **Cost.** 6.8 model calls per dossier against 3.7 for the Retriever, but no slower: 87 s against
+  107 s per trial, with 3 trials at a time.
+- **Not shown.** F12 only. The 9B had already been scored on these wordings, so this tests the
+  pipeline, not new language. Synthetic dossiers.
+
+### 21. RL1 stage 5: GRPO by hand, and the smoke run (T4)
+- **Question.** Does GRPO on the 2B run on a T4, how long does a step take, and does it survive a kill?
+- **By hand.** One update worked out by hand agrees with TRL's: same advantages and loss, weights
+  within 4e-9 (`experiments/rl_reader/grpo_by_hand.py`).
+- **Run.** Same notebook as entry 20, on the second GPU. TRL 1.21.0, transformers 5.27.1, torch 2.11.0.
+  4 pages with 8 replies each per step, LoRA rank 16, learning rate 5e-6. Records:
+  `docs/checkpoints/rl1/runs/stage5/smoke/`.
+
+  | | Steps | Seconds per step (median) | Peak memory |
+  | --- | --- | --- | --- |
+  | 0.8B fp16 | 20 | 64 | 5.9 GiB |
+  | 0.8B float32 | 10 | 85 | 11.0 GiB |
+  | 2B fp16 | 20, killed after 13 and resumed | 79 | 9.7 GiB |
+  | 2B fp16 with `flash-linear-attention` | 10 | 75 | 9.7 GiB |
+  | 2B float32 | 0 | out of memory at 8, 4 and 2 replies per part | - |
+
+- **Restart: works.** The run went back to the checkpoint at step 12 and step 13 came out the same.
+- **NaN: the check as written is not met.** In fp16 the gradient was NaN in 4 of the first 5 steps
+  (0.8B: also step 16). This is loss scaling finding its range: those updates are skipped, and later
+  losses and gradients are finite. So a 300-step run loses a few steps. Accepted, but watched.
+- **fp16 is good enough for reading.** On 8 pages the 2B's greedy replies are the same in fp16 and
+  float32, and the same alone and in a padded batch.
+- **Batches.** Generating 8, 16 and 32 replies in fp16 took 12.5, 15.6 and 24.0 s.
+- **Fast kernels: not worth it.** `causal_conv1d` did not build. The other saved about 5% per step,
+  with only 10 steps to compare.
+- **Warning: the model can learn to say nothing.** Mean over the first and second half of the steps:
+
+  | | Right on fault pages | Right on harmless pages | Invalid replies |
+  | --- | --- | --- | --- |
+  | 0.8B fp16 | 0.19 → 0.05 | 0.51 → 0.94 | 0.40 → 0.06 |
+  | 0.8B float32 | 0.14 → 0.05 | 0.56 → 0.83 | 0.34 → 0.14 |
+  | 2B fp16 | 0.54 → 0.41 | 0.67 → 0.81 | 0.14 → 0.07 |
+  | 2B fp16, fast kernels | 0.54 → 0.61 | 0.61 → 0.78 | 0.12 → 0.09 |
+
+  In its last three steps the 0.8B gave every reply on a page the same reward, so its gradient was
+  exactly 0: it cannot learn its way out. "Nothing found" is the easiest valid reply, and it is right
+  on half the pages. For the 2B the sign is weak: few pages, different ones in each half, and the
+  second run disagrees. Stage 7 must check faults found on validation at every checkpoint.
+- **The 9B on the 960 training pages (for stage 6).** 908 accepted (0.946): 448 of 480 faults found,
+  20 of 480 harmless pages with a false claim, all about another year's extension. The other 52 pages
+  get label-based answers.
+- **Budget for stage 7.** 300 steps at 79 s is 6.6 h, plus checks at each checkpoint. Kaggle counted
+  this two-GPU notebook of 3.0 h as 3.0 h of quota, so two training runs side by side cost the same
+  as one. 22.5 h are left until 2 January.
+- **Not shown.** Nothing here says GRPO improves the model. 20 steps are far too few.
