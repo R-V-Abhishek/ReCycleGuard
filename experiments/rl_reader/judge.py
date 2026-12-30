@@ -60,3 +60,21 @@ def judge(row: dict, reply: str, ended: bool) -> Outcome:
 
 def correct(row: dict, outcome: Outcome) -> bool:
     return outcome == ("RIGHT_QUOTE" if row["truth"]["fault"] else "NOTHING")
+
+
+def measured(rows: list[dict], replies: list[tuple[str, bool]]) -> dict:
+    """The short score of one checkpoint. `replies` holds (text, ended), one per row."""
+    results = [judge(row, *reply) for row, reply in zip(rows, replies, strict=True)]
+    sides: dict[bool, list] = {True: [], False: []}
+    for row, outcome in zip(rows, results, strict=True):
+        sides[row["truth"]["fault"]].append((correct(row, outcome), outcome))
+    found, clean = (
+        sum(right for right, _ in sides[side]) / len(sides[side]) for side in (True, False)
+    )
+    claims = sum(outcome in ("RIGHT_QUOTE", "WRONG_QUOTE") for _, outcome in sides[False])
+    return {
+        "balanced": round((found + clean) / 2, 4),
+        "faults_found": round(found, 4),
+        "false_claims": round(claims / len(sides[False]), 4),
+        "invalid": round(results.count("INVALID") / len(results), 4),
+    }

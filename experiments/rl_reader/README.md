@@ -80,6 +80,16 @@ A fault counts only when the finding cites the page with the planted passage.
 - `train_grpo.py`: the training run, for the smoke run and for stage 7.
 - `smoke.py`: does it fit, how fast is it, does padding change replies, does it survive a kill.
 
+## Supervised baseline and GRPO (stages 6 and 7)
+
+`stage7_kaggle.ipynb` runs both, one per GPU.
+
+- `sft_answers.py`: the answers to learn, the 9B's own where they are right.
+- `train_sft.py`: the supervised baseline.
+- `watch.py`: answers the validation pages at every checkpoint and stops a run that slides to
+  "nothing found". Score a run with
+  `uv run python -m experiments.rl_reader.score <run folder>/validation`.
+
 These need `trl==1.21.0`, `transformers==5.27.1` and `peft==0.22.0`, which stay out of the
 application's environment. The command is at the top of `grpo_by_hand.py`.
 

@@ -4,14 +4,12 @@
 
 Runs on the GPU machine: torch, transformers, trl and peft. One step is: draw some pages, let the
 model answer each 8 times, reward every reply, and make the better-than-average replies likelier.
-Writes checkpoints, steps.jsonl (one line per step) and run.json. Run again with --resume to go on
-from the last checkpoint.
+Writes checkpoints, steps.jsonl (one line per step) and run.json. With --validation, also greedy
+replies to those pages at every checkpoint. Run again with --resume to go on from the last one.
 """
 
 import argparse
 import json
-import math
-import time
 from pathlib import Path
 
 import torch
@@ -19,34 +17,13 @@ import transformers
 import trl
 from datasets import Dataset
 from peft import LoraConfig
-from transformers import AutoTokenizer, TrainerCallback
+from transformers import AutoTokenizer
 from trl import GRPOConfig, GRPOTrainer
 
 from experiments.rl_reader import prompt
 from experiments.rl_reader.replies import read_rows
 from experiments.rl_reader.reward import trl_reward
-
-END = "<|im_end|>"
-
-
-class Steps(TrainerCallback):
-    """One line per step, written at once, so a killed run still shows how far it came."""
-
-    def __init__(self, path: Path):
-        self.path, self.began = path, time.time()
-
-    def on_step_begin(self, args, state, control, **_):
-        self.began = time.time()
-
-    def on_log(self, args, state, control, logs=None, **_):
-        line = {"step": state.global_step, "seconds": round(time.time() - self.began, 2)}
-        if torch.cuda.is_available():
-            line["peak_gib"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
-        numbers = {k: v for k, v in (logs or {}).items() if isinstance(v, (int, float))}
-        # JSON has no NaN; a step that produced one must still be visible.
-        line |= {k: v if math.isfinite(v) else str(v) for k, v in numbers.items()}
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(line) + "\n")
+from experiments.rl_reader.watch import END, Steps, Validation
 
 
 def dataset(rows: list[dict]) -> Dataset:
@@ -91,11 +68,23 @@ def configuration(options: argparse.Namespace) -> GRPOConfig:
     )
 
 
-def trainer(options: argparse.Namespace, rows: list[dict]) -> GRPOTrainer:
+def trainer(options: argparse.Namespace, rows: list[dict], record: dict) -> GRPOTrainer:
     tokenizer = AutoTokenizer.from_pretrained(options.repo, revision=options.revision)
     end = tokenizer.convert_tokens_to_ids(END)
     if tokenizer.eos_token_id != end:
         raise SystemExit(f"TRL would stop at {tokenizer.eos_token!r}, not at {END}")
+    callbacks = [Steps(options.out / "steps.jsonl")]
+    if options.validation:
+        callbacks.append(
+            Validation(
+                options.out,
+                read_rows(options.validation),
+                tokenizer,
+                record,
+                stop_below=options.stop_below,
+                hours=options.hours,
+            )
+        )
     return GRPOTrainer(
         model=options.repo,
         reward_funcs=trl_reward(end, tokenizer.all_special_ids),
@@ -108,7 +97,7 @@ def trainer(options: argparse.Namespace, rows: list[dict]) -> GRPOTrainer:
             target_modules="all-linear",
             task_type="CAUSAL_LM",
         ),
-        callbacks=[Steps(options.out / "steps.jsonl")],
+        callbacks=callbacks,
     )
 
 
@@ -128,7 +117,13 @@ def parsed(arguments: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--save-every", type=int, default=50)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume", action="store_true")
-    return parser.parse_args(arguments)
+    parser.add_argument("--validation", type=Path, help="pages to answer at every checkpoint")
+    parser.add_argument("--stop-below", type=float, default=0.0, help="least share of faults found")
+    parser.add_argument("--hours", type=float, help="save and stop after this long")
+    options = parser.parse_args(arguments)
+    if not options.validation and (options.stop_below or options.hours):
+        raise SystemExit("--stop-below and --hours need --validation")
+    return options
 
 
 def main() -> None:
@@ -137,16 +132,19 @@ def main() -> None:
     begun = any(options.out.glob("checkpoint-*"))
     if begun and not options.resume:
         raise SystemExit(f"{options.out} already holds a run; use --resume or another folder")
-    work = trainer(options, read_rows(options.pages))
+    transformers.set_seed(options.seed)
     record = {
         **{key: str(value) for key, value in vars(options).items()},
+        "model": options.repo,
+        "method": "GRPO",
         "prompt_sha256": prompt.digest(),
         "trl": trl.__version__,
         "transformers": transformers.__version__,
         "torch": torch.__version__,
         "device": torch.cuda.get_device_name() if torch.cuda.is_available() else "cpu",
-        "trainable": sum(p.numel() for p in work.model.parameters() if p.requires_grad),
     }
+    work = trainer(options, read_rows(options.pages), record)
+    record["trainable"] = sum(p.numel() for p in work.model.parameters() if p.requires_grad)
     (options.out / "run.json").write_text(json.dumps(record, indent=1) + "\n", "utf-8")
     work.train(resume_from_checkpoint=begun)
     work.save_model(str(options.out / "final"))

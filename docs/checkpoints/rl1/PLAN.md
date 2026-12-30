@@ -4,8 +4,8 @@ Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT
 **Stage 1 done** (log entry 18). **Stage 2 done** (`experiments/rl_reader/`).
 **Stage 3 done** (log entry 19). **Stage 4 done** (`reward.py`). On 2026-12-30 Abhishek chose to do
 both: first let the 9B read every page (**part 1**), then GRPO on the 2B (**stages 5 to 9**). **Part 1
-done: pass mark met** (log entry 20). **Stage 5 done** (log entry 21). Stages 6 and 7 wait for
-Abhishek's decision.
+done: pass mark met** (log entry 20). **Stage 5 done** (log entry 21). On 2026-12-30
+Abhishek approved stages 6 and 7 in one Kaggle session of about 7.5 hours; it is next.
 
 ## Question
 
@@ -189,7 +189,10 @@ Start with this, and change it only with a logged reason:
 
 ### 6. Supervised baseline
 - Train the same 2B on the same pages with the correct answers (SFT). The answers are the 9B's own
-  replies on the 960 training pages where the judge accepts them, and label-based ones elsewhere.
+  replies on the 960 training pages where the judge accepts them (908), and label-based ones
+  elsewhere (52).
+- **Run (`train_sft.py`):** same prompt and LoRA size as GRPO, 3 epochs in batches of 8 (360 steps),
+  learning rate 1e-4, a checkpoint every 60 steps. The best checkpoint on validation is kept.
 - **Why:** the labels are known, so this is the obvious cheaper method. Without it, we could not
   say that RL itself helped. **SFT may win. If so, we say so.**
 
@@ -199,10 +202,14 @@ Start with this, and change it only with a logged reason:
   Face exercise says 150 to 200 steps may pass before improvement; Unsloth says at least 300.
 - Watch reward, share of pages with no reward variation, reply length, false claims on harmless
   pages, and **20 real replies at every checkpoint**. A rising reward with worse replies is hacking.
-- **Proposed after stage 5:** stop a run early when the faults found on validation (greedy, untrained
+- **Stop rule, fixed before the run:** stop early when the faults found on validation (greedy, untrained
   0.85) fall below 0.60 at a checkpoint. That is the slide to "nothing found".
 - Greedy accuracy decides, not the reward. If it has not improved by step 300, change one thing and
   try once more; after that, report that it did not work.
+- Every checkpoint, and the untrained model, answers all 200 validation pages in the same setting:
+  greedy, fp16, padded batches of 16. Compare with that step 0, not with stage 3's float32 score.
+- The second GPU is free once stage 6 ends, so it starts the same GRPO with seed 1 for the rest of the
+  session. It costs no quota and shows how much two runs differ by chance.
 - Change one thing per run. Choose on validation only. Repeat the chosen setup with 3 seeds.
 - **You learn:** reading a GRPO run, and telling learning from noise.
 
