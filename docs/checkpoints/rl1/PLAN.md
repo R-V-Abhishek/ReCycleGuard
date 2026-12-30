@@ -2,8 +2,9 @@
 
 Status: **started 2026-12-29. Stage 0 done** (log entry 17 in `../mg2/EXPERIMENT_LOG.md`).
 **Stage 1 done** (log entry 18). **Stage 2 done** (`experiments/rl_reader/`).
-**Stage 3 done** (log entry 19). **Stage 4 done** (`reward.py`). Stage 5 is on hold: Abhishek decides
-the next step.
+**Stage 3 done** (log entry 19). **Stage 4 done** (`reward.py`). On 2026-12-30 Abhishek chose to do
+both: first let the 9B read every page (**part 1**), then GRPO on the 2B (**stages 5 to 9**). Part 1
+and stage 5 are built and share one Kaggle run. Stages 6 and 7 wait for its results and his decision.
 
 ## Question
 
@@ -144,23 +145,54 @@ Start with this, and change it only with a logged reason:
 - **Added:** a reply that does not stop by itself is invalid, in the reward and in the score.
 - **You learn:** reward design and reward hacking, before spending GPU time.
 
-### 5. Smoke run
-- 0.8B, 20 steps, then 2B, 20 steps, on a T4.
+### Part 1. The 9B reads every page, in the pipeline
+- **Question:** does the pipeline find F12 once the model no longer chooses what to open?
+- **Change:** a new variant, `PAGE_READER`. Code gives the model every PDF page in turn, one call
+  each, with the exact stage 3 prompt; a test compares the two. The quote check, the fixed lookup and
+  the finding gate are the old ones. It has twice the model-call budget; no other variant changed.
+- **Cases:** the 16 tuning cases hold one F12, which proves nothing. So 50 new dossiers: one for each
+  of the 20 fault and 20 near-miss validation wordings, and 10 ordinary (`dossiers.py`).
+- **Arms:** new dossiers, deterministic findings off: page reader, and the Retriever (M1) for
+  comparison. New dossiers, rules on: page reader, which also shows the F12 rule alone. Tuning cases,
+  rules off and on, two repeats: page reader. 214 trials (`queue-t4-pages.json`).
+- **Pass mark, fixed before the run:** the page reader finds at least 17 of 20 faults, citing the
+  right page; flags at most 1 of 30 harmless dossiers; and adds no false F12 on the tuning cases.
+- **Limits:** F12 only, and the 9B was already scored on these wordings. It tests the pipeline, not
+  new language.
+- **Found while building it:** the pipeline writes the period as "2024-2025" and every RL1 page says
+  "2024-25". The page reader now uses the short form, so the model gets the question it was scored on.
+
+### 5a. GRPO by hand (done)
+- One update worked out by hand on a tiny random Qwen3.5, next to TRL's (`grpo_by_hand.py`).
+- **Check:** the same advantages and loss, and the same weights afterwards. **Met:** the weights
+  moved by up to 2.4e-3 and differ from TRL's by at most 4e-9.
+- **You learn:** a reply is pushed up only for beating its own group's average, and a group whose
+  replies all earn the same teaches nothing.
+
+### 5b. Smoke run
+- 0.8B, 20 steps, then 2B, 20 steps, on a T4, in fp16 and in float32 (`smoke.py`).
+- Also: whether a padded batch gives the same replies as one page at a time; how long 8, 16 and 32
+  replies take; and whether the optional fast kernels work on a T4. Without them transformers falls
+  back to a slower path, which stage 3 used.
 - **Check:** no NaN values, memory fits, checkpoints survive a restart, and seconds per step is
-  measured. That number sets the budget for stage 7.
+  measured. That number sets the budget for stage 7. The restart is tested by killing a run.
 - **Known risk:** the T4 does not support bf16, and fp16 can produce NaN values. Unsloth advises
   against 4-bit training for Qwen3.5. If fp16 fails, try 0.8B in full precision, then other compute.
 
 ### 6. Supervised baseline
-- Train the same 2B on the same pages with the correct answers (SFT).
+- Train the same 2B on the same pages with the correct answers (SFT). The answers are the 9B's own
+  replies on the 960 training pages where the judge accepts them, and label-based ones elsewhere.
 - **Why:** the labels are known, so this is the obvious cheaper method. Without it, we could not
   say that RL itself helped. **SFT may win. If so, we say so.**
 
 ### 7. GRPO
-- First run: 8 replies per page, LoRA rank 16, learning rate 5e-6, 300 to 500 steps. The Hugging
+- First run: 8 replies per page, LoRA rank 16, learning rate 5e-6, about 300 steps, a checkpoint
+  every 50, and at most 10 hours. Free quota: 30 GPU hours a week. The Hugging
   Face exercise says 150 to 200 steps may pass before improvement; Unsloth says at least 300.
 - Watch reward, share of pages with no reward variation, reply length, false claims on harmless
   pages, and **20 real replies at every checkpoint**. A rising reward with worse replies is hacking.
+- Greedy accuracy decides, not the reward. If it has not improved by step 300, change one thing and
+  try once more; after that, report that it did not work.
 - Change one thing per run. Choose on validation only. Repeat the chosen setup with 3 seeds.
 - **You learn:** reading a GRPO run, and telling learning from noise.
 
@@ -168,10 +200,11 @@ Start with this, and change it only with a logged reason:
 - Write the comparison down before opening the test sets. Then run every model on Test A and B.
 - Measures: balanced accuracy, where a fault counts only with a correct quote, and the false-claim
   rate on harmless pages. Intervals resample wordings, not pages.
-- **Success:** GRPO beats the untrained 2B by at least 10 points on both test sets, the 95% interval
-  excludes 0, and the false-claim rate is no higher.
-- Then put the model in the pipeline, reading every PDF page, on the tuning-16 cases. Only a few of
-  them contain F12, so this shows that it works end to end, not how well.
+- **Success:** over both test sets together, GRPO beats the untrained 2B by at least 10 points, the
+  95% interval excludes 0, and the false-claim rate is no higher. It must also improve on each set.
+  (Changed on 2026-12-30, before any training and with both sets unopened. It asked for 10 points and
+  the interval on each set, but 40 wordings a set are too few to show a real 10-point gain reliably.)
+- Then put the best 2B in part 1's page reader.
 
 ### 9. Write it up
 - Log entries, a model card and one chart: rule, untrained, SFT, GRPO.

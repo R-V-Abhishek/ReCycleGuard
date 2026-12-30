@@ -60,6 +60,29 @@ it. `uv run python -m experiments.rl_reader.cheat` earns what it can without rea
   The near misses test understanding, because quoting them costs 1.
 - `reason` is not judged. Read real replies for reasons that contradict the claim.
 
+## Whole dossiers in the pipeline (part 1)
+
+`dossiers.py` builds 50 dossiers from the validation wordings; `dossiers.json` pins them and holds the
+truth. The application's `PAGE_READER` variant reads every PDF page of a dossier. On Kaggle,
+`trial_records.py` cuts each trial down to one line; on the laptop:
+
+```sh
+uv run python -m experiments.rl_reader.score_dossiers <folder with the arms' .jsonl files>
+```
+
+A fault counts only when the finding cites the page with the planted passage.
+
+## GRPO (stage 5)
+
+`stage5_kaggle.ipynb` runs part 1 on one GPU and the smoke run on the other.
+
+- `grpo_by_hand.py`: one update by hand, next to TRL's. Start here; it runs on a CPU in a minute.
+- `train_grpo.py`: the training run, for the smoke run and for stage 7.
+- `smoke.py`: does it fit, how fast is it, does padding change replies, does it survive a kill.
+
+These need `trl==1.21.0`, `transformers==5.27.1` and `peft==0.22.0`, which stay out of the
+application's environment. The command is at the top of `grpo_by_hand.py`.
+
 ## Limits
 
 - No person wrote or read the wordings. Test B has another author, but one from the same model
