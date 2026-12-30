@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from pydantic import ConfigDict, Field, JsonValue, ValidationError, model_validator
 
-from recycleguard.agents.models import ClassifierStep, RetrieverStep
+from recycleguard.agents.models import ClassifierStep, PageReading, RetrieverStep
 from recycleguard.contracts.core import ID, BoundaryModel, Digest, Issue, Nonempty, ServiceResult
 from recycleguard.contracts.workflow import (
     AssessmentProposal,
@@ -97,9 +97,11 @@ _SCHEMAS = {
     "ASSESS": AssessmentProposal,
     "RETRIEVE": RetrieverStep,
     "CLASSIFY": ClassifierStep,
+    "READ_PAGE": PageReading,
 }
-# A prompt serves one architecture: the single investigator or the Retriever and Classifier.
-_PHASE_SETS = ({"PLAN", "ASSESS"}, {"RETRIEVE", "CLASSIFY"})
+# A prompt serves one architecture: the single investigator, the Retriever and Classifier, or the
+# page reader.
+_PHASE_SETS = ({"PLAN", "ASSESS"}, {"RETRIEVE", "CLASSIFY"}, {"READ_PAGE"})
 # Reviewer briefs, after verification. Frozen text, pinned only by configurations that brief, so
 # every investigation prompt and its digest stay as they were.
 BRIEF_RULES = (
@@ -182,14 +184,15 @@ class PromptText(BoundaryModel):
 
     prompt_version: Nonempty
     system: Nonempty
-    phase_rules: dict[Literal["PLAN", "ASSESS", "RETRIEVE", "CLASSIFY"], Nonempty]
+    phase_rules: dict[Literal["PLAN", "ASSESS", "RETRIEVE", "CLASSIFY", "READ_PAGE"], Nonempty]
     retry_note: Nonempty
 
     @model_validator(mode="after")
     def both_phases(self):
         if set(self.phase_rules) not in _PHASE_SETS:
             raise ValueError(
-                "a prompt needs rules for exactly PLAN and ASSESS, or RETRIEVE and CLASSIFY"
+                "a prompt needs rules for exactly PLAN and ASSESS, RETRIEVE and CLASSIFY, or "
+                "READ_PAGE"
             )
         return self
 
@@ -341,7 +344,7 @@ class LocalModelConfig(BoundaryModel):
 
 class _Payload(BoundaryModel):
     model_config = ConfigDict(extra="allow", frozen=True, strict=True, allow_inf_nan=False)
-    phase: Literal["PLAN", "ASSESS", "BRIEF", "RETRIEVE", "CLASSIFY"]
+    phase: Literal["PLAN", "ASSESS", "BRIEF", "RETRIEVE", "CLASSIFY", "READ_PAGE"]
     max_total_tokens: Annotated[int, Field(ge=1)]
     response_schema: dict[str, JsonValue]
 
@@ -702,11 +705,21 @@ class LocalModelPort:
                 raise ValueError(
                     "payload response schema differs from the authoritative phase schema"
                 )
-            content = json.dumps(
-                payload.model_dump(mode="json", exclude={"response_schema"}),
-                ensure_ascii=True,
-                sort_keys=True,
-                separators=(",", ":"),
+            # A page reader is trained on one exact prompt: the page and its period, and no schema
+            # text (experiments/rl_reader/prompt.py). A test keeps the two identical.
+            paged = payload.phase == "READ_PAGE"
+            content = (
+                json.dumps(
+                    {key: payload.model_extra[key] for key in ("reporting_period", "page")},
+                    ensure_ascii=False,
+                )
+                if paged
+                else json.dumps(
+                    payload.model_dump(mode="json", exclude={"response_schema"}),
+                    ensure_ascii=True,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
             )
             content = content.replace("<", "\\u003c").replace(">", "\\u003e")
             text = self.config.prompt_text()
@@ -715,8 +728,14 @@ class LocalModelPort:
                 + text.system
                 + (BRIEF_RULES if payload.phase == "BRIEF" else text.phase_rules[payload.phase])
                 + (self._retry_text(context) if _RETRY_ATTEMPT.search(context.attempt_id) else "")
-                + "JSON Schema: "
-                + json.dumps(schema.model_json_schema(), ensure_ascii=True, separators=(",", ":"))
+                + (
+                    ""
+                    if paged
+                    else "JSON Schema: "
+                    + json.dumps(
+                        schema.model_json_schema(), ensure_ascii=True, separators=(",", ":")
+                    )
+                )
                 + "<|im_end|>\n<|im_start|>user\n"
                 + content
                 + "<|im_end|>\n<|im_start|>assistant\n"

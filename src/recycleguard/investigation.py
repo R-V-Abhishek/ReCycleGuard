@@ -13,6 +13,7 @@ from recycleguard.agents.models import (
     AgentArchitecture,
     AgentRecord,
     ClassifierStep,
+    PageReading,
     RetrieverStep,
 )
 from recycleguard.agents.passages import (
@@ -103,11 +104,12 @@ _SCRIPTED_RESPONSES = {
     "BRIEF": BriefProposal,
     "RETRIEVE": RetrieverStep,
     "CLASSIFY": ClassifierStep,
+    "READ_PAGE": PageReading,
 }
 
 
 class ScriptedExchange(BoundaryModel):
-    phase: Literal["PLAN", "ASSESS", "BRIEF", "RETRIEVE", "CLASSIFY"]
+    phase: Literal["PLAN", "ASSESS", "BRIEF", "RETRIEVE", "CLASSIFY", "READ_PAGE"]
     response: dict[str, JsonValue]
 
     @model_validator(mode="after")
@@ -245,26 +247,35 @@ def pin(name, value):
     return ConfigurationPin(configuration_id=f"configuration:{name}", digest=digest(value))
 
 
-def evaluation_budgets(config: LocalModelConfig) -> BudgetLimits:
+def evaluation_budgets(
+    config: LocalModelConfig, agents: AgentArchitecture | None = None
+) -> BudgetLimits:
     """The one budget for V1 and V2 real-model runs. Reservations, not expected use.
 
-    Only a separately pinned configuration can lower the call cap, for the forced-cap check.
+    Only a separately pinned configuration can lower the call cap, for the forced-cap check. The
+    page reader gets twice the calls and tokens: it makes one call per page, a dossier has up to
+    10, and each may be retried once.
     """
+    share = 2 if agents == "PAGE_READER" else 1
     return BudgetLimits(
         tokens_per_model_call=config.max_total_tokens,
-        max_total_tokens=config.max_total_tokens * 12,
-        max_model_calls=config.max_model_calls,
+        max_total_tokens=config.max_total_tokens * 12 * share,
+        max_model_calls=config.max_model_calls * share,
         max_wall_seconds=600,
     )
 
 
-def resolve_budgets(config: LocalModelConfig | None, requested: BudgetLimits | None):
+def resolve_budgets(
+    config: LocalModelConfig | None,
+    requested: BudgetLimits | None,
+    agents: AgentArchitecture | None = None,
+):
     """Model-backed runs use the frozen evaluation budget; only scripted tests may override."""
     if config is None:
         return BudgetLimits() if requested is None else requested
     if requested is not None:
         raise ValueError("model-backed runs use the frozen evaluation budget")
-    return evaluation_budgets(config)
+    return evaluation_budgets(config, agents)
 
 
 def experiment_variant(native, fixed_plan, agents=None):
@@ -375,7 +386,7 @@ class InvestigationService:
         if (
             native is not None
             and self.settings.mode == "evaluation"
-            and request.budgets != evaluation_budgets(native)
+            and request.budgets != evaluation_budgets(native, request.agents)
         ):
             raise ValueError("evaluation runs use the frozen budget; overrides are rejected")
         case = self.cases.snapshots.get(request.case_snapshot)

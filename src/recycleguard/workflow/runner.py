@@ -20,6 +20,7 @@ from recycleguard.agents.classifier import ClassifierToolResult
 from recycleguard.agents.models import (
     AgentRecord,
     ClassifierStep,
+    PageReading,
     RetrieverStep,
 )
 from recycleguard.agents.passages import AgentCallError
@@ -73,14 +74,17 @@ _RESPONSES = {
     "BRIEF": BriefProposal,
     "RETRIEVE": RetrieverStep,
     "CLASSIFY": ClassifierStep,
+    "READ_PAGE": PageReading,
 }
-# Operation names are plan, plan_repair, assess, retrieve_<n>, classify_<n> and brief_<finding>.
+# Operation names are plan, plan_repair, assess, retrieve_<n>, classify_<n>, page_<n> and
+# brief_<finding>.
 _CALL_PHASE = {
     "plan": "PLAN",
     "assess": "ASSESS",
     "brief": "BRIEF",
     "retrieve": "RETRIEVE",
     "classify": "CLASSIFY",
+    "page": "READ_PAGE",
 }
 # Brief calls run after verification, so they cannot affect the investigation. They have their
 # own bound instead of its caps: one call and its retry per finding, for at most this many.
@@ -1370,6 +1374,9 @@ class WorkflowRunner:
                 root, spec, initial, cap, "RETRIEVE", lambda: f"retrieve_{next(models)}"
             ),
             retrieve_tool=retrieve_tool,
+            read_page=self._agent_call(
+                root, spec, initial, cap, "READ_PAGE", lambda: f"page_{next(models)}"
+            ),
             classify=self._agent_call(
                 root, spec, initial, cap, "CLASSIFY", lambda: f"classify_{next(models)}"
             ),

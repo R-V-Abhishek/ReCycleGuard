@@ -120,6 +120,11 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+def quote_on_page(quote: str, text: str) -> bool:
+    """The quote occurs in the text word for word. Line breaks count as spaces."""
+    return bool(quote.strip()) and _one_line(quote) in _one_line(text)
+
+
 def verify_claims(
     claims: list[Claim], shown: dict[str, str]
 ) -> tuple[list[VerifiedClaim], list[DroppedClaim]]:
@@ -133,7 +138,7 @@ def verify_claims(
         text = shown.get(claim.observation_id)
         if text is None:
             reason = "OBSERVATION_NOT_SHOWN"
-        elif not claim.quote.strip() or _one_line(claim.quote) not in _one_line(text):
+        elif not quote_on_page(claim.quote, text):
             reason = "QUOTE_NOT_IN_TEXT"
         else:
             verified.setdefault(

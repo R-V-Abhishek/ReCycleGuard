@@ -15,6 +15,18 @@ def test_model_backed_runs_get_the_frozen_budget_and_reject_overrides():
         resolve_budgets(CONFIG, BudgetLimits(max_model_calls=3))
 
 
+def test_only_the_page_reader_gets_more_calls():
+    for agents in (None, "RETRIEVER_LOOKUP", "RETRIEVER_CLASSIFIER", "CLASSIFIER_ONLY"):
+        assert evaluation_budgets(CONFIG, agents) == evaluation_budgets(CONFIG)
+    pages = resolve_budgets(CONFIG, None, "PAGE_READER")
+    assert pages.max_model_calls == 24
+    assert pages.max_total_tokens == 24 * pages.tokens_per_model_call
+    changed = {"max_model_calls", "max_total_tokens"}
+    assert pages.model_dump(exclude=changed) == evaluation_budgets(CONFIG).model_dump(
+        exclude=changed
+    )
+
+
 def test_only_a_pinned_configuration_lowers_the_call_cap():
     forced = SimpleNamespace(max_total_tokens=16384, max_model_calls=2)
     assert resolve_budgets(forced, None).max_model_calls == 2

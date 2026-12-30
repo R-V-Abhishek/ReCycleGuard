@@ -126,6 +126,7 @@ class RunRequest(BoundaryModel):
         "RETRIEVER_LOOKUP",
         "RETRIEVER_CLASSIFIER",
         "CLASSIFIER_ONLY",
+        "PAGE_READER",
     ] = "ADAPTIVE"
     budgets: BudgetLimits | None = None
     # Evaluation only; a runtime-mode server rejects it. Empty keeps every deterministic check.
@@ -727,7 +728,8 @@ def create_app(options: ApiOptions):
                             "scripted mode requires explicitly configured test adapters"
                         )
                     steps = list(options.test_exchanges)
-                budgets = resolve_budgets(config, body.budgets)
+                agents = None if body.variant in {"ADAPTIVE", "FIXED_RETRIEVAL"} else body.variant
+                budgets = resolve_budgets(config, body.budgets, agents)
                 run_id = "run:" + uuid4().hex
                 finding_ids = [f"finding:{run_id.split(':')[1]}"]
                 if config is None:
@@ -760,10 +762,7 @@ def create_app(options: ApiOptions):
                             fixed_plan=FixedPlan(rule_queries=list(FIXED_RULE_QUERIES))
                             if body.variant == "FIXED_RETRIEVAL"
                             else None,
-                            agents=body.variant
-                            if body.variant
-                            in {"RETRIEVER_LOOKUP", "RETRIEVER_CLASSIFIER", "CLASSIFIER_ONLY"}
-                            else None,
+                            agents=agents,
                             budgets=budgets,
                             ablated_families=body.ablated_families,
                         ),

@@ -1,4 +1,4 @@
-"""Write the MG2 prompt files from the registry in src/recycleguard/agents/registry.py.
+"""Write the MG2 and RL1 prompt files from src/recycleguard/agents (registry.py, page_reader.py).
 
 The registry is the source; a prompt file is its output. A unit test fails when a committed file
 differs from what the registry produces, so edit the registry and rerun this, never the JSON.
@@ -11,6 +11,7 @@ import json
 import sys
 from pathlib import Path
 
+from recycleguard.agents import page_reader
 from recycleguard.agents.registry import VERSIONS, prompt_document
 
 FOLDER = Path(__file__).resolve().parents[1] / "docs/checkpoints/mg2/prompts"
@@ -21,9 +22,11 @@ def main(argv):
     if argv and not check:
         raise SystemExit(__doc__)
     stale = []
-    for version in VERSIONS:
+    documents = {version: prompt_document(version) for version in VERSIONS}
+    documents[page_reader.PROMPT_VERSION] = page_reader.prompt_document()
+    for version, document in documents.items():
         path = FOLDER / f"{version}.json"
-        text = json.dumps(prompt_document(version), indent=2) + "\n"
+        text = json.dumps(document, indent=2) + "\n"
         if check:
             if not path.is_file() or json.loads(path.read_text("utf-8")) != json.loads(text):
                 stale.append(version)

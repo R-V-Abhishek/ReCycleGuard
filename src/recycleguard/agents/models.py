@@ -43,7 +43,10 @@ MAX_IDS = 8
 # RETRIEVER_LOOKUP (M1): Retriever, then a fixed kind-to-family lookup. No Classifier call.
 # RETRIEVER_CLASSIFIER (M2): Retriever, then the Classifier with compute tools.
 # CLASSIFIER_ONLY (M2-nr): the Classifier alone, with no verified claims.
-AgentArchitecture = Literal["RETRIEVER_LOOKUP", "RETRIEVER_CLASSIFIER", "CLASSIFIER_ONLY"]
+# PAGE_READER (RL1): one call per PDF page, chosen by code, then the same lookup as M1.
+AgentArchitecture = Literal[
+    "RETRIEVER_LOOKUP", "RETRIEVER_CLASSIFIER", "CLASSIFIER_ONLY", "PAGE_READER"
+]
 
 RetrieverTool = Literal["list_passages", "read_passages", "search_rules"]
 ClassifierTool = Literal["compute_reconciliation", "trace_certificate"]
@@ -79,6 +82,20 @@ class ClassifierStep(BoundaryModel):
     bucket_ids: list[str] = Field(default_factory=list, max_length=MAX_IDS)
     certificate_ids: list[str] = Field(default_factory=list, max_length=MAX_IDS)
     findings: list[FindingProposal] = Field(default_factory=list, max_length=MAX_PROPOSALS)
+
+
+class PageClaim(BoundaryModel):
+    """What the page reader may claim. The page is the one it was given, so it names no id."""
+
+    kind: Literal["DEADLINE_EXTENSION_CLAIM"]
+    quote: str
+
+
+class PageReading(BoundaryModel):
+    """One page, one judgement. The shape every RL1 model is trained and scored on."""
+
+    reason: str
+    claims: list[PageClaim] = Field(max_length=3)
 
 
 class VerifiedClaim(BoundaryModel):

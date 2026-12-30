@@ -1,0 +1,43 @@
+{
+  "queue_version": "mg2-queue",
+  "name": "rl1-t4-pages",
+  "model_root": "/models/provenance/qwen3.5-9b-q8_0",
+  "slots": 3,
+  "jobs": [
+    {
+      "id": "dossiers-reader",
+      "protocol": "docs/checkpoints/rl1/protocols/dossiers-reader.json",
+      "prompts": [
+        "rl1_page_f12_v1"
+      ]
+    },
+    {
+      "id": "dossiers-retriever",
+      "protocol": "docs/checkpoints/rl1/protocols/dossiers-retriever.json",
+      "prompts": [
+        "mg2_agents_v1"
+      ]
+    },
+    {
+      "id": "dossiers-reader-rules-on",
+      "protocol": "docs/checkpoints/rl1/protocols/dossiers-reader-rules-on.json",
+      "prompts": [
+        "rl1_page_f12_v1"
+      ]
+    },
+    {
+      "id": "tuning-reader",
+      "protocol": "docs/checkpoints/rl1/protocols/tuning-reader.json",
+      "prompts": [
+        "rl1_page_f12_v1"
+      ]
+    },
+    {
+      "id": "tuning-reader-rules-on",
+      "protocol": "docs/checkpoints/rl1/protocols/tuning-reader-rules-on.json",
+      "prompts": [
+        "rl1_page_f12_v1"
+      ]
+    }
+  ]
+}

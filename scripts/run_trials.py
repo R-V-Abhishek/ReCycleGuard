@@ -113,6 +113,25 @@ def require_development_cases(case_ids):
         raise SystemExit(f"not development cases: {unknown}")
 
 
+def declared_dossiers(name):
+    """The visible root of extra development dossiers that a committed list pins.
+
+    A protocol names the list in "dossiers". It holds the root and, per case, the SHA-256 of the
+    case manifest, which itself holds the digest of every file of the case.
+    """
+    listed = json.loads((REPOSITORY / name).read_text("utf-8"))
+    root = (REPOSITORY / listed["visible_root"]).resolve()
+    for case_id, digest in listed["cases"].items():
+        manifest = root / case_id / "case_manifest.json"
+        if not manifest.is_file():
+            raise SystemExit(f"{case_id} is not built: {listed['build']}")
+        if hashlib.sha256(manifest.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f"{case_id} differs from {name}")
+    if set(listed["cases"]) & held_out_case_ids():
+        raise SystemExit(f"{name} names a held-out case")
+    return root, set(listed["cases"])
+
+
 def held_out_case_ids():
     from benchmarks.generator.pilot_cases import DEV, build_pilot_cases
 
@@ -448,7 +467,14 @@ def coordinate(protocol_path, output, launch, *, held_out=None):
         prepare_docker_session(output)
     protocol = freeze(protocol_path, output)
     require_development_cases(protocol.get("canaries", ()))
-    if held_out is None:
+    if protocol.get("dossiers"):
+        if held_out is not None:
+            raise SystemExit("declared dossiers are never held out")
+        root, declared = declared_dossiers(protocol["dossiers"])
+        if set(protocol["case_ids"]) - declared:
+            raise SystemExit("the protocol names a case that its dossier list does not hold")
+        launch = replace(launch, fixtures=root)
+    elif held_out is None:
         require_development_cases(protocol["case_ids"])
     else:
         launch = replace(launch, fixtures=require_verified_freeze(held_out, protocol_path))

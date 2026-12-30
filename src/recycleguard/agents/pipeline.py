@@ -16,11 +16,13 @@ from recycleguard.agents.models import (
     AgentArchitecture,
     ClassifierStep,
     ClassifierTurn,
+    PageReading,
     RetrievalCoverage,
     RetrieverStep,
     RetrieverTurn,
     VerifiedClaim,
 )
+from recycleguard.agents.page_reader import run_page_reader
 from recycleguard.agents.retriever import ToolResult, run_retriever
 from recycleguard.contracts.core import EvidenceRef
 from recycleguard.contracts.extraction import Observation
@@ -53,20 +55,25 @@ def run_agents(
     known_ids: Mapping[str, Iterable[str]],
     retrieve: Callable[[dict], RetrieverStep],
     retrieve_tool: Callable[[RetrieverStep], ToolResult],
+    read_page: Callable[[dict], PageReading],
     classify: Callable[[dict], ClassifierStep],
     classify_tool: Callable[[ClassifierStep], ClassifierToolResult],
     max_retriever_turns: int,
     max_classifier_calls: int,
     context: Mapping[str, JsonValue] | None = None,
 ) -> AgentOutcome:
-    """Retrieval (unless ablated), then classification (unless replaced by the lookup).
+    """Retrieval or page reading (unless ablated), then classification or the fixed lookup.
 
     A failed retrieval keeps the claims verified so far. A failed classification yields no
     proposals. The deterministic findings are unaffected either way.
     """
     verified: list[VerifiedClaim] = []
     coverage, retriever_turns = None, []
-    if architecture != "CLASSIFIER_ONLY":
+    if architecture == "PAGE_READER":
+        verified, coverage = run_page_reader(
+            observations, read_page, (context or {})["reporting_period"]
+        )
+    elif architecture != "CLASSIFIER_ONLY":
         retrieved = run_retriever(
             observations, retrieve, retrieve_tool, max_retriever_turns, context
         )
@@ -77,7 +84,7 @@ def run_agents(
         )
     calculation_ids = list(calculation_ids)
     decided = list(decided_families)
-    if architecture == "RETRIEVER_LOOKUP":
+    if architecture in {"RETRIEVER_LOOKUP", "PAGE_READER"}:
         proposals, unsupported = lookup_proposals(verified, decided), []
         classifier_turns, calls, stopped = [], 0, None
     else:

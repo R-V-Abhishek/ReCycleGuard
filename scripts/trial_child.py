@@ -23,6 +23,7 @@ REAL_MODEL_VARIANTS = {
     "RETRIEVER_LOOKUP",
     "RETRIEVER_CLASSIFIER",
     "CLASSIFIER_ONLY",
+    "PAGE_READER",
 }
 CONTROL_FINDING = "finding:control"
 _CONTROL_PLAN = {
@@ -164,6 +165,11 @@ def _shown(request):
             "tool_results": len(request.get("tool_results") or []),
             "calls_left": request.get("calls_left"),
             "decided_families": len(request.get("already_decided_families") or []),
+        }
+    if request.get("phase") == "READ_PAGE":
+        return {
+            "observation_id": request.get("observation_id"),
+            "page_characters": len(request.get("page") or ""),
         }
     if request.get("phase") == "PLAN":
         return {

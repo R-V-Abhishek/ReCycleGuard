@@ -6,6 +6,7 @@ from typing import get_args
 
 import pytest
 
+from recycleguard.agents import page_reader
 from recycleguard.agents.classifier import (
     ClassifierToolResult,
     classifier_body,
@@ -365,6 +366,7 @@ def agents(architecture, read=None, classify_replies=(), **options):
         known_ids=KNOWN,
         retrieve=retrieve,
         retrieve_tool=ok(),
+        read_page=None,
         classify=classify,
         classify_tool=lambda reply: ClassifierToolResult({}, calculation_ids=["calc:2"]),
         max_retriever_turns=5,
@@ -470,6 +472,14 @@ def test_committed_prompt_files_are_exactly_what_the_registry_produces():
         text = PromptText.model_validate_json(path.read_bytes())
         assert path.stem == text.prompt_version
         assert json.loads(path.read_text("utf-8")) == prompt_document(path.stem)
+
+
+def test_the_page_reader_is_told_exactly_what_the_rl1_models_are():
+    from experiments.rl_reader import prompt
+
+    path = PROMPTS / f"{page_reader.PROMPT_VERSION}.json"
+    assert json.loads(path.read_text("utf-8")) == page_reader.prompt_document()
+    assert page_reader.SYSTEM + page_reader.READ_PAGE_RULES == prompt.SYSTEM
 
 
 def test_each_later_version_differs_from_the_baseline_in_one_phase_only():
